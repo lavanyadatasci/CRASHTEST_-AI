@@ -1,0 +1,139 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Login | Startup Simulator</title>
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg, #21145f, #6545dc, #a18aff);
+}
+
+.card {
+    background: rgba(255,255,255,0.96);
+    width: 390px;
+    padding: 40px;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+}
+
+h1 {
+    color: #30216e;
+    text-align: center;
+}
+
+.subtitle {
+    text-align: center;
+    color: #777;
+    margin-bottom: 30px;
+}
+
+label {
+    font-size: 14px;
+    font-weight: bold;
+    color: #444;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    margin: 9px 0 20px;
+    border: 1px solid #ddd;
+    border-radius: 9px;
+    outline: none;
+}
+
+input:focus {
+    border-color: #7655e8;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(90deg,#6145dc,#9574f4);
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+a {
+    color: #6748db;
+    text-decoration: none;
+}
+
+.footer {
+    text-align: center;
+    margin-top: 23px;
+    color: #777;
+}
+
+.message {
+    color: #d12b48;
+    text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+    <h1>Welcome Back!</h1>
+
+    <p class="subtitle">
+        Login to your Startup Simulator account
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <p class="message">{{ message }}</p>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+
+        <label>Email Address</label>
+        <input type="email" name="email"
+        placeholder="Enter your email" required>
+
+        <label>Password</label>
+        <input type="password" name="password"
+        id="password" placeholder="Enter your password" required>
+
+        <p style="font-size:13px;margin-top:-12px;">
+            <input type="checkbox" onclick="
+            document.getElementById('password').type =
+            this.checked ? 'text' : 'password'"
+            style="width:auto;margin:0;">
+            Show Password
+        </p>
+
+        <button type="submit">Login</button>
+
+    </form>
+
+    <div class="footer">
+        Don't have an account?
+        <a href="{{ url_for('register') }}">Create Account</a>
+    </div>
+
+</div>
+
+</body>
+</html>
