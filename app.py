@@ -431,85 +431,359 @@ def auth_page():
 
 # -------------------------- SIMULATION ENGINE --------------------------
 
+MODEL_VERSION = 2
+
 def simulate_business(details, seed=42):
+    """
+    Monte Carlo business simulation with:
+    - Random demand variation
+    - Severe market downturns
+    - Prolonged customer losses
+    - Unexpected operating cost increases
+    - Rent shocks
+    - Monthly cost inflation
+    - Real cash depletion and survival calculations
+    """
+
     rng = np.random.default_rng(seed)
-    runs = int(details["runs"])
-    months = int(details["months"])
+
+    runs = max(100, int(details["runs"]))
+    months = max(3, int(details["months"]))
+
     cogs = COGS_RATES[details["type"]]
 
-    demand_factor = np.clip(rng.normal(1.0, 0.22, runs), 0.25, 1.9)
-    growth = rng.normal(0.002, 0.025, runs)
-    cost_factor = np.clip(rng.normal(1.0, 0.09, runs), 0.75, 1.5)
+    investment = float(details["investment"])
+    price = float(details["price"])
+    customers = float(details["customers"])
+    rent = float(details["rent"])
+    expenses = float(details["expenses"])
+    marketing = float(details["marketing"])
+
     month_no = np.arange(1, months + 1)
-    monthly_noise = rng.normal(0, 0.11, (runs, months))
 
-    customer_paths = np.clip(
-        details["customers"] * demand_factor[:, None]
-        * np.clip(1 + growth[:, None] * month_no, 0.25, 2.5)
-        * (1 + monthly_noise),
-        0, None
-    )
-    revenue = customer_paths * details["price"]
-    variable_cost = revenue * cogs * cost_factor[:, None]
+    # -------------------------------------------------
+    # 1. INITIAL WORKING CAPITAL
+    # -------------------------------------------------
 
-    rent_shock_flag = rng.random(runs) < 0.20
-    shock_month = rng.integers(3, min(9, months + 1), runs)
-    shock_pct = rng.uniform(0.08, 0.25, runs)
-    rent_paths = details["rent"] * (
-        1 + (rent_shock_flag[:, None] & (month_no >= shock_month[:, None]))
-        * shock_pct[:, None]
+    # Assume 60% of investment is committed to setup/assets.
+    # Remaining 40% is available for operating cash.
+    starting_cash = investment * 0.40
+
+    # -------------------------------------------------
+    # 2. BASELINE CUSTOMER DEMAND
+    # -------------------------------------------------
+
+    demand_factor = np.clip(
+        rng.normal(1.0, 0.25, runs),
+        0.20,
+        1.80
     )
+
+    growth = rng.normal(0.001, 0.035, runs)
+
+    monthly_noise = rng.normal(
+        0,
+        0.13,
+        (runs, months)
+    )
+
+    customer_paths = (
+        customers
+        * demand_factor[:, None]
+        * np.clip(
+            1 + growth[:, None] * month_no,
+            0.20,
+            2.0
+        )
+        * (1 + monthly_noise)
+    )
+
+    customer_paths = np.maximum(customer_paths, 0)
+
+    # -------------------------------------------------
+    # 3. MARKET DOWNTURN SIMULATION
+    # -------------------------------------------------
+
+    # Some scenarios experience a significant demand decline.
+    downturn_flag = rng.random(runs) < 0.25
+
+    downturn_start = rng.integers(
+        1,
+        months + 1,
+        runs
+    )
+
+    downturn_duration = rng.integers(
+        2,
+        min(9, months + 1),
+        runs
+    )
+
+    downturn_severity = rng.uniform(
+        0.20,
+        0.55,
+        runs
+    )
+
+    downturn_multiplier = np.ones((runs, months))
+
+    for i in range(runs):
+
+        if downturn_flag[i]:
+
+            start = downturn_start[i] - 1
+
+            end = min(
+                months,
+                start + downturn_duration[i]
+            )
+
+            downturn_multiplier[i, start:end] = (
+                downturn_severity[i]
+            )
+
+    customer_paths *= downturn_multiplier
+
+    # -------------------------------------------------
+    # 4. REVENUE
+    # -------------------------------------------------
+
+    revenue = customer_paths * price
+
+    # -------------------------------------------------
+    # 5. VARIABLE COSTS
+    # -------------------------------------------------
+
+    cost_factor = np.clip(
+        rng.normal(1.0, 0.12, (runs, months)),
+        0.70,
+        1.70
+    )
+
+    variable_cost = (
+        revenue
+        * cogs
+        * cost_factor
+    )
+
+    # -------------------------------------------------
+    # 6. RENT AND OPERATING COST SHOCKS
+    # -------------------------------------------------
+
+    rent_shock_flag = rng.random(runs) < 0.30
+
+    rent_shock_month = rng.integers(
+        1,
+        months + 1,
+        runs
+    )
+
+    rent_shock_pct = rng.uniform(
+        0.08,
+        0.30,
+        runs
+    )
+
+    rent_paths = np.full(
+        (runs, months),
+        rent
+    )
+
+    rent_paths *= (
+        1
+        + (
+            rent_shock_flag[:, None]
+            & (
+                month_no >= rent_shock_month[:, None]
+            )
+        ) * rent_shock_pct[:, None]
+    )
+
+    # Other operating expenses can increase unexpectedly.
+    expense_shock_flag = rng.random(runs) < 0.25
+
+    expense_shock = rng.uniform(
+        0.10,
+        0.35,
+        runs
+    )
+
+    expense_multiplier = np.ones((runs, months))
+
+    for i in range(runs):
+
+        if expense_shock_flag[i]:
+
+            start = rng.integers(0, months)
+
+            expense_multiplier[i, start:] += (
+                expense_shock[i]
+            )
+
+    # -------------------------------------------------
+    # 7. MONTHLY COST INFLATION
+    # -------------------------------------------------
+
+    inflation_rate = rng.normal(
+        0.005,
+        0.003,
+        (runs, months)
+    )
+
+    inflation_rate = np.clip(
+        inflation_rate,
+        0,
+        0.015
+    )
+
+    inflation_multiplier = np.cumprod(
+        1 + inflation_rate,
+        axis=1
+    )
+
     fixed_cost = (
         rent_paths
-        + details["expenses"] * cost_factor[:, None]
-        + details["marketing"]
-    )
-    profit = revenue - variable_cost - fixed_cost
+        + expenses * expense_multiplier
+        + marketing
+    ) * inflation_multiplier
 
-    # Model assumes 70% of the stated investment is available as operating cash.
-    starting_cash = details["investment"] * 0.70
+    # -------------------------------------------------
+    # 8. UNEXPECTED EMERGENCY EXPENSES
+    # -------------------------------------------------
+
+    emergency_flag = rng.random((runs, months)) < 0.025
+
+    emergency_amount = rng.uniform(
+        10000,
+        60000,
+        (runs, months)
+    )
+
+    emergency_cost = (
+        emergency_flag * emergency_amount
+    )
+
+    # -------------------------------------------------
+    # 9. CALCULATE PROFIT
+    # -------------------------------------------------
+
+    total_cost = (
+        variable_cost
+        + fixed_cost
+        + emergency_cost
+    )
+
+    profit = revenue - total_cost
+
+    # -------------------------------------------------
+    # 10. CASH FLOW
+    # -------------------------------------------------
+
     cash = np.column_stack([
         np.full(runs, starting_cash),
         starting_cash + np.cumsum(profit, axis=1)
     ])
+
+    # -------------------------------------------------
+    # 11. SURVIVAL AND FAILURE CALCULATION
+    # -------------------------------------------------
+
+    # A scenario fails if cash becomes negative
+    # at any point during the forecast.
+
     survival = np.all(cash >= 0, axis=1)
 
-    final_order = np.argsort(cash[:, -1])
-    low = cash[final_order[int(0.10 * (runs - 1))]]
-    mid = cash[final_order[int(0.50 * (runs - 1))]]
-    high = cash[final_order[int(0.90 * (runs - 1))]]
+    survived = int(np.sum(survival))
+    failed = int(runs - survived)
+
+    survival_probability = (
+        survived / runs
+    ) * 100
+
+    failure_probability = (
+        failed / runs
+    ) * 100
+
+    # -------------------------------------------------
+    # 12. BEST, MEDIAN AND WORST SCENARIOS
+    # -------------------------------------------------
+
+    final_cash = cash[:, -1]
+
+    order = np.argsort(final_cash)
+
+    worst_index = order[
+        int(0.10 * (runs - 1))
+    ]
+
+    median_index = order[
+        int(0.50 * (runs - 1))
+    ]
+
+    best_index = order[
+        int(0.90 * (runs - 1))
+    ]
+
+    worst = cash[worst_index]
+    realistic = cash[median_index]
+    best = cash[best_index]
+
+    # -------------------------------------------------
+    # 13. RETURN RESULTS
+    # -------------------------------------------------
 
     return {
-        "worst": low.tolist(),
-        "realistic": mid.tolist(),
-        "best": high.tolist(),
-        "probability": float(survival.mean() * 100),
-        "survived": int(survival.sum()),
-        "failed": int(runs - survival.sum()),
-        "median_cash": float(np.median(cash[:, -1])),
-        "median_revenue": float(np.median(revenue.sum(axis=1))),
-        "median_monthly_profit": float(np.median(profit)),
-        "monthly_revenue": np.median(revenue, axis=0).tolist(),
-        "monthly_profit": np.median(profit, axis=0).tolist(),
-        "monthly_cost": np.median(variable_cost + fixed_cost, axis=0).tolist(),
+        "model_version": MODEL_VERSION,
+
+        "worst": worst.tolist(),
+        "realistic": realistic.tolist(),
+        "best": best.tolist(),
+
+        "probability": float(survival_probability),
+        "failure_probability": float(failure_probability),
+
+        "survived": survived,
+        "failed": failed,
+
+        "median_cash": float(np.median(final_cash)),
+
+        "median_revenue": float(
+            np.median(np.sum(revenue, axis=1))
+        ),
+
+        "median_monthly_profit": float(
+            np.median(profit)
+        ),
+
+        "monthly_revenue": np.median(
+            revenue, axis=0
+        ).tolist(),
+
+        "monthly_profit": np.median(
+            profit, axis=0
+        ).tolist(),
+
+        "monthly_cost": np.median(
+            total_cost, axis=0
+        ).tolist(),
+
         "cash_paths": cash.tolist(),
+
         "profit_paths": profit.tolist(),
+
         "revenue_paths": revenue.tolist(),
+
         "months": months,
+
         "runs": runs,
+
+        "starting_cash": starting_cash,
+
+        "downturn_scenarios": int(
+            np.sum(downturn_flag)
+        ),
     }
 
-
-def money(value):
-    return f"₹{value:,.0f}"
-
-
-def status_for(probability):
-    if probability >= 80:
-        return "HEALTHY OUTLOOK", "status-pill"
-    if probability >= 50:
-        return "NEEDS ATTENTION", "status-pill status-warn"
-    return "HIGH RISK", "status-pill status-risk"
 
 
 # -------------------------- SHARED HEADER --------------------------
@@ -970,6 +1244,20 @@ def main():
     if not st.session_state.logged_in:
         auth_page()
         return
+    # Recalculate results created by the old simulation engine.
+current_results = st.session_state.results
+
+if (
+    current_results
+    and current_results.get("model_version") != MODEL_VERSION
+):
+    with st.spinner("Updating business simulation model..."):
+        st.session_state.results = simulate_business(
+            st.session_state.details,
+            seed=42
+        )
+
+    save_workspace()
 
     # Set navigation state before instantiating the radio widget.
     pending = st.session_state.get("page_to_set")
