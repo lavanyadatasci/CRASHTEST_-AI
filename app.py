@@ -31,6 +31,24 @@ COGS_RATES = {
     "Other": 0.40,
 }
 
+
+def money(value):
+    """Format a numeric amount as Indian Rupees."""
+    try:
+        return f"₹{float(value):,.2f}"
+    except (TypeError, ValueError):
+        return "₹0.00"
+
+
+def status_for(probability):
+    """Convert survival probability into a dashboard health label and CSS class."""
+    probability = float(probability)
+    if probability >= 80:
+        return "Healthy", "status-pill"
+    if probability >= 50:
+        return "Needs Attention", "status-pill status-warn"
+    return "High Risk", "status-pill status-risk"
+
 NAV_ITEMS = [
     "Setup",
     "Overview",
@@ -751,8 +769,10 @@ def simulate_business(details, seed=42):
             np.median(np.sum(revenue, axis=1))
         ),
 
+        # First calculate each scenario's average monthly profit,
+        # then take the median across scenarios.
         "median_monthly_profit": float(
-            np.median(profit)
+            np.median(np.mean(profit, axis=1))
         ),
 
         "monthly_revenue": np.median(
