@@ -816,7 +816,7 @@ def onboarding_page():
     elif step == 1:
         st.subheader("02 · Investment")
         investment = st.number_input("Total startup investment (₹)", min_value=1, value=int(details["investment"]), step=10000, key="ob_investment")
-        st.caption("The current model treats 70% of this amount as available operating cash.")
+        st.caption("The current model assumes 40% of this amount is available as operating cash.")
     elif step == 2:
         st.subheader("03 · Price & demand")
         c1, c2 = st.columns(2)
@@ -1241,30 +1241,31 @@ def reports_page():
 # -------------------------- SIDEBAR & ROUTING --------------------------
 
 def main():
+    # Show login/register screen until the user signs in.
     if not st.session_state.logged_in:
         auth_page()
         return
-    # Recalculate results created by the old simulation engine.
-current_results = st.session_state.results
 
-if (
-    current_results
-    and current_results.get("model_version") != MODEL_VERSION
-):
-    with st.spinner("Updating business simulation model..."):
-        st.session_state.results = simulate_business(
-            st.session_state.details,
-            seed=42
-        )
+    # Refresh results created by an older simulation model.
+    current_results = st.session_state.results
+    if (
+        current_results
+        and current_results.get("model_version") != MODEL_VERSION
+    ):
+        with st.spinner("Updating business simulation model..."):
+            st.session_state.results = simulate_business(
+                st.session_state.details,
+                seed=42
+            )
+        save_workspace()
 
-    save_workspace()
-
-    # Set navigation state before instantiating the radio widget.
+    # Apply requested navigation BEFORE creating the radio widget.
     pending = st.session_state.get("page_to_set")
     if pending in NAV_ITEMS:
         st.session_state.page_choice = pending
         st.session_state.page_to_set = None
 
+    # Sidebar navigation.
     with st.sidebar:
         st.markdown("""
         <div style="display:flex;align-items:center;gap:12px;margin:4px 0 24px 0">
@@ -1272,6 +1273,7 @@ if (
           <div><div class="brand-title">CRASHTEST AI</div><div class="brand-sub">BUSINESS INTELLIGENCE</div></div>
         </div>
         """, unsafe_allow_html=True)
+
         st.markdown('<div class="small-stat">MAIN MENU</div>', unsafe_allow_html=True)
         selected = st.radio(
             "Main menu",
@@ -1279,20 +1281,26 @@ if (
             key="page_choice",
             label_visibility="collapsed"
         )
+
         st.divider()
         st.markdown('<div class="small-stat">BUSINESS PROFILE</div>', unsafe_allow_html=True)
         st.write(f'🏢 {st.session_state.details["name"]}')
         st.write(f'📁 {st.session_state.details["type"]}')
+
         st.divider()
         if st.button("＋ START NEW ANALYSIS", width="stretch"):
             st.session_state.details = default_details()
             st.session_state.results = None
             st.session_state.onboarding_step = 0
+            st.session_state.page_to_set = "Setup"
             save_workspace()
-            navigate("Setup")
+            st.rerun()
+
         if st.button("↻ Edit business profile", width="stretch"):
             st.session_state.onboarding_step = 0
-            navigate("Setup")
+            st.session_state.page_to_set = "Setup"
+            st.rerun()
+
         st.divider()
         st.caption(f'Signed in: {st.session_state.email}')
         if st.button("Log out", width="stretch"):
@@ -1300,6 +1308,7 @@ if (
                 del st.session_state[key]
             st.rerun()
 
+    # Display the selected page.
     if selected == "Overview":
         overview_page()
     elif selected == "Setup":
