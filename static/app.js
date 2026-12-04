@@ -1,0 +1,1 @@
+document.querySelectorAll('.quick-picks button').forEach(btn=>btn.addEventListener('click',()=>{const input=document.querySelector(`[name="${btn.dataset.target}"]`);if(input)input.value=btn.dataset.value;}));
