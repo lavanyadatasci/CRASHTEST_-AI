@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>CRASHTEST_AI | Setup</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body class="app-body"><header class="topbar"><a class="brand compact" href="#"><div class="brand-icon">✦</div><div><b>CRASHTEST_AI</b><small>BUSINESS INTELLIGENCE</small></div></a><a class="quiet-link" href="{{ url_for('logout') }}">Log out ↗</a></header>
+<main class="wizard-wrap"><div class="wizard-intro"><div class="eyebrow">YOUR BUSINESS, UNDER THE MICROSCOPE</div><h1>Let's build your<br><span>business profile.</span></h1><p class="muted">A few quick steps. We'll use your assumptions to simulate possible business outcomes.</p></div>
+<section class="wizard-card"><div class="step-head"><div><div class="eyebrow">SETUP · STEP {{ step+1 }} OF {{ steps|length }}</div><h2>{{ steps[step].title }}</h2><p class="muted">{{ steps[step].subtitle }}</p></div><div class="step-count">{{ "%02d"|format(step+1) }}<small>/ {{ "%02d"|format(steps|length) }}</small></div></div>
+<div class="progress"><span style="width:{{ ((step+1)/steps|length*100)|round }}%"></span></div>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endwith %}
+{% if review %}
+  <div class="review-grid">
+  <div class="review-item"><small>BUSINESS NAME</small><b>{{ details.name }}</b></div><div class="review-item"><small>CATEGORY</small><b>{{ details.type }}</b></div>
+  <div class="review-item"><small>INITIAL INVESTMENT</small><b>₹{{ "{:,.0f}".format(details.investment) }}</b></div><div class="review-item"><small>SELLING PRICE</small><b>₹{{ "{:,.0f}".format(details.price) }}</b></div>
+  <div class="review-item"><small>MONTHLY CUSTOMERS</small><b>{{ "{:,}".format(details.customers) }}</b></div><div class="review-item"><small>MONTHLY RENT</small><b>₹{{ "{:,.0f}".format(details.rent) }}</b></div>
+  <div class="review-item"><small>OTHER EXPENSES</small><b>₹{{ "{:,.0f}".format(details.expenses) }}</b></div><div class="review-item"><small>MARKETING BUDGET</small><b>₹{{ "{:,.0f}".format(details.marketing) }}</b></div>
+  <div class="review-item"><small>FORECAST</small><b>{{ details.months }} months</b></div><div class="review-item"><small>SIMULATION RUNS</small><b>{{ "{:,}".format(details.runs) }}</b></div>
+  </div>
+  <form method="post" action="{{ url_for('analyze') }}" class="wizard-actions"><a class="secondary" href="{{ url_for('onboarding', step=4) }}">← Edit settings</a><button class="primary" type="submit">Generate business analysis <span>→</span></button></form>
+{% else %}
+<form method="post" id="wizardForm">
+{% if step == 0 %}
+<label>What should we call your business?</label><input name="name" placeholder="e.g. Brew & Bloom" value="{{ details.name }}" required maxlength="60">
+<label class="spaced">What type of business are you planning?</label><div class="category-grid">
+{% for cat in categories %}<label class="category-option"><input type="radio" name="type" value="{{ cat }}" {% if details.type == cat %}checked{% endif %}><span class="category-icon">{% if cat == 'Cafe' %}☕{% elif cat == 'Restaurant' %}🍽{% elif cat == 'Retail' %}🛍{% elif cat == 'Technology' %}⌘{% elif cat == 'Service' %}✳{% else %}✦{% endif %}</span><b>{{ cat }}</b><small>{% if cat == 'Cafe' %}Coffee, bakery & more{% elif cat == 'Restaurant' %}Food & dining{% elif cat == 'Retail' %}Products & stores{% elif cat == 'Technology' %}Apps, SaaS & tech{% elif cat == 'Service' %}Professional services{% else %}A different idea{% endif %}</small></label>{% endfor %}</div>
+{% elif step == 1 %}
+<label>How much are you planning to invest?</label><div class="input-prefix"><span>₹</span><input type="number" name="investment" min="10000" step="1000" value="{{ details.investment }}" required></div><div class="helper">Include setup costs, equipment, deposits and your initial working capital.</div>
+<div class="quick-picks"><button type="button" data-target="investment" data-value="100000">₹1 lakh</button><button type="button" data-target="investment" data-value="500000">₹5 lakh</button><button type="button" data-target="investment" data-value="1000000">₹10 lakh</button><button type="button" data-target="investment" data-value="2500000">₹25 lakh</button></div>
+{% elif step == 2 %}
+<div class="field-grid"><div><label>Product / service price</label><div class="input-prefix"><span>₹</span><input type="number" name="price" min="1" value="{{ details.price }}" required></div></div><div><label>Expected customers per month</label><input type="number" name="customers" min="1" value="{{ details.customers }}" required></div></div><div class="helper">Use a realistic average selling price and monthly customer estimate.</div>
+{% elif step == 3 %}
+<div class="field-grid"><div><label>Monthly rent</label><div class="input-prefix"><span>₹</span><input type="number" name="rent" min="0" value="{{ details.rent }}" required></div></div><div><label>Other monthly expenses</label><div class="input-prefix"><span>₹</span><input type="number" name="expenses" min="0" value="{{ details.expenses }}" required></div></div></div><label class="spaced">Monthly marketing budget</label><div class="input-prefix"><span>₹</span><input type="number" name="marketing" min="0" value="{{ details.marketing }}" required></div><div class="helper">Examples: salaries, electricity, internet, subscriptions, delivery and advertising.</div>
+{% elif step == 4 %}
+<div class="field-grid"><div><label>Forecast period</label><select name="months">{% for m in [6,9,12,18,24,36] %}<option value="{{ m }}" {% if details.months == m %}selected{% endif %}>{{ m }} months</option>{% endfor %}</select></div><div><label>Simulation runs</label><select name="runs">{% for n in [500,1000,2000,5000] %}<option value="{{ n }}" {% if details.runs == n %}selected{% endif %}>{{ "{:,}".format(n) }} scenarios</option>{% endfor %}</select></div></div><div class="helper">More simulation runs can make the estimate more stable, but may take slightly longer.</div>
+{% endif %}
+<div class="wizard-actions">{% if step > 0 %}<button class="secondary" type="submit" name="action" value="back" formnovalidate>← Back</button>{% else %}<span class="muted tiny">Takes about 1 minute</span>{% endif %}<button class="primary" type="submit">Continue <span>→</span></button></div>
+</form>{% endif %}</section><div class="wizard-foot">YOUR INPUTS POWER THE SIMULATION · NO GUARANTEED OUTCOMES</div></main><script src="{{ url_for('static', filename='app.js') }}"></script></body></html>
